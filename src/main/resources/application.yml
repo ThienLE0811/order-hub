@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: order-hub
+  config:
+    # Đọc file .env ở thư mục gốc nếu có; biến môi trường thật được ưu tiên hơn.
+    import: "optional:file:.env[.properties]"
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/${DB_NAME:order_hub}
+    username: ${DB_USERNAME:order_hub}
+    password: ${DB_PASSWORD:order_hub}
+
+server:
+  port: ${APP_PORT:8080}
+
+management:
+  endpoint:
+    health:
+      show-details: always
