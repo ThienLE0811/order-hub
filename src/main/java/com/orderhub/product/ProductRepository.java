@@ -47,8 +47,6 @@ public class ProductRepository {
             oldProduct.get().setName(product.name());
             oldProduct.get().setPrice(product.price());
             oldProduct.get().setQuantity(product.quantity());
-            oldProduct.get().setDescription(product.description());
-            oldProduct.get().setCategory(product.category());
             return oldProduct;
         }
         return Optional.empty();

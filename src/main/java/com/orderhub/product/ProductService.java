@@ -61,10 +61,9 @@ public class ProductService {
         return productRepository.update(id, product).orElseThrow(() -> new ProductNotFoundException(id));
     }
 
-    public Long delete(Long id) {
+    public void delete(Long id) {
         if (!productRepository.delete(id)) {
             throw new ProductNotFoundException(id);
         }
-        return id;
     }
 }

@@ -8,7 +8,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.util.Arrays;
 import java.util.List;
 
 @RestControllerAdvice
@@ -48,5 +50,18 @@ public class GlobalExceptionHandler {
     public ErrorResponse handleNotReadable(HttpMessageNotReadableException ex) {
         log.warn("Không đọc được request body: {}", ex.getMessage());
         return new ErrorResponse("Nội dung gửi lên không đọc được, hãy kiểm tra lại JSON");
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        String message = "Tham số '" + ex.getName() + "' không hợp lệ: " + ex.getValue();
+
+        Class<?> type = ex.getRequiredType();
+        if (type != null && type.isEnum()) {
+            message += ", chỉ nhận: " + Arrays.toString(type.getEnumConstants());
+        }
+
+        return new ErrorResponse(message);
     }
 }

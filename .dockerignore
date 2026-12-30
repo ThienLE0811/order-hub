@@ -1,0 +1,17 @@
+# Những thứ không gửi cho Docker khi build image
+
+# Kết quả build trên máy; image tự build lại từ đầu
+target
+
+# Lịch sử Git và cấu hình IDE
+.git
+.idea
+
+# Mật khẩu trên máy, không được lọt vào image
+.env
+
+# Tài liệu và script, app không cần khi chạy
+docs
+docker
+scripts
+*.md

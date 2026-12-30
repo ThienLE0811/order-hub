@@ -1,26 +1,57 @@
+# ===== CÁCH ĐỌC FILE NÀY =====
+# Mỗi mục trong "services" là một container. Các từ khóa lặp lại nhiều lần:
+#   image        image dùng để tạo container, dạng tên:version
+#   profiles     nhóm của service; chỉ bật khi gọi --profile <tên>. Không có dòng này thì luôn được bật
+#   environment  biến môi trường truyền vào container
+#   ports        mở port, dạng "địa chỉ máy bạn : port máy bạn : port trong container"
+#   volumes      nơi lưu dữ liệu, dạng "nguồn : đường dẫn trong container"
+#   depends_on   phải đợi service nào sẵn sàng rồi mới bật
+#   healthcheck  lệnh Docker chạy định kỳ để biết service đã sẵn sàng chưa
+#
+# ${TEN_BIEN:-giá trị}  lấy từ file .env, không có thì dùng giá trị sau dấu :-
+# $$TEN_BIEN            để nguyên $TEN_BIEN cho lệnh bên trong container tự đọc
+# 127.0.0.1             chỉ máy bạn truy cập được, máy khác trong mạng thì không
+
+# Tên project; đứng đầu tên container, network và volume (ví dụ order-hub-mysql-1)
 name: order-hub
 
 services:
+  # ----- MySQL: database chính, luôn được bật -----
   mysql:
+    # Ghi rõ version để máy nào cũng chạy giống nhau
     image: mysql:8.4.13
+    # Dùng bảng mã utf8mb4 để lưu đúng tiếng Việt và emoji
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    # Chỉ có tác dụng ở lần chạy đầu, khi volume còn trống
     environment:
+      # Mật khẩu tài khoản quản trị root
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      # Database được tạo sẵn
       MYSQL_DATABASE: ${DB_NAME:-order_hub}
+      # Tài khoản thường cho app dùng, có toàn quyền trên database ở trên
       MYSQL_USER: ${DB_USERNAME:-order_hub}
       MYSQL_PASSWORD: ${DB_PASSWORD:-order_hub}
     ports:
+      # Máy bạn gọi localhost:3307, đi vào port 3306 của container
       - "127.0.0.1:${DB_PORT:-3307}:3306"
     volumes:
+      # Dữ liệu nằm trong volume mysql-data, xóa container vẫn còn
       - mysql-data:/var/lib/mysql
+      # Đưa script nạp DB employees vào container; ro = chỉ đọc
       - ./docker/mysql/load-employees.sh:/opt/order-hub/load-employees.sh:ro
     healthcheck:
+      # Hỏi MySQL "còn sống không"
       test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      # Cứ 5 giây hỏi một lần
       interval: 5s
+      # Quá 5 giây không trả lời thì tính là một lần lỗi
       timeout: 5s
+      # Lỗi 20 lần liên tiếp thì báo unhealthy
       retries: 20
+      # 60 giây đầu MySQL còn khởi động, lỗi trong lúc này không bị tính
       start_period: 60s
 
+  # ----- WebGoat: ứng dụng cố ý có lỗ hổng để luyện bảo mật (bài 06) -----
   webgoat:
     image: webgoat/webgoat:v2026.5
     profiles: [security]
@@ -29,12 +60,16 @@ services:
       WEBGOAT_PORT: ${WEBGOAT_PORT:-8081}
       WEBWOLF_PORT: ${WEBWOLF_PORT:-8082}
     ports:
+      # WebGoat: nơi làm bài
       - "127.0.0.1:${WEBGOAT_PORT:-8081}:${WEBGOAT_PORT:-8081}"
+      # WebWolf: công cụ phụ, đóng vai máy của kẻ tấn công
       - "127.0.0.1:${WEBWOLF_PORT:-8082}:${WEBWOLF_PORT:-8082}"
     volumes:
+      # Giữ tài khoản và tiến độ làm bài
       - webgoat-home:/home/webgoat
     healthcheck:
       # Image không có curl/wget nên gọi HTTP bằng bash.
+      # Ba dòng lệnh: mở kết nối, gửi yêu cầu GET, tìm chữ "UP" trong kết quả.
       test:
         - CMD
         - bash
@@ -48,110 +83,143 @@ services:
       retries: 12
       start_period: 90s
 
+  # ----- Redis: cache, bộ đếm, khóa phân tán (bài 07, 09) -----
   redis:
     image: redis:8.12.2-alpine
     profiles: [cache]
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
+      # Nơi Redis ghi bản sao dữ liệu xuống đĩa
       - redis-data:/data
     healthcheck:
+      # Redis sẵn sàng thì trả lời PONG
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  # ----- RabbitMQ: hàng đợi message (bài 08) -----
   rabbitmq:
+    # Bản "management" có kèm giao diện web
     image: rabbitmq:4.4.2-management
     profiles: [mq]
     # Dữ liệu RabbitMQ gắn với hostname, nên hostname phải cố định.
     hostname: rabbitmq
+    # Tài khoản dùng chung cho app và giao diện web
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-order_hub}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-order_hub}
     ports:
+      # Port cho app gửi và nhận message
       - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      # Port giao diện web
       - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"
     volumes:
+      # Giữ queue và message khi khởi động lại
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
+      # Kiểm tra các port của RabbitMQ đã nhận kết nối chưa
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 10s
       timeout: 10s
       retries: 10
       start_period: 60s
 
+  # ----- Mailpit: hộp thư giả, nhận email mà không gửi ra ngoài (bài 08) -----
   mailpit:
     image: axllent/mailpit:v1.35.1
     profiles: [mq]
     environment:
+      # File lưu email; không khai báo thì email mất khi tắt container
       MP_DATABASE: /data/mailpit.db
     ports:
+      # Port SMTP: app gửi email vào đây
       - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      # Port giao diện web: xem email đã nhận
       - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
     volumes:
       - mailpit-data:/data
     healthcheck:
+      # Lệnh tự kiểm tra có sẵn trong Mailpit
       test: ["CMD", "/mailpit", "readyz"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  # ----- Kafka: lưu luồng sự kiện, đọc lại được (bài 12) -----
   kafka:
     image: apache/kafka:4.3.2
     profiles: [kafka]
     environment:
+      # Chế độ KRaft: một máy vừa lưu message (broker) vừa điều phối (controller), không cần ZooKeeper
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
+      # Danh sách controller, dạng id@địa chỉ:port
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       # HOST: app chạy trên máy; INTERNAL: container khác trong cùng mạng compose.
+      # LISTENERS là port Kafka mở ra; ADVERTISED_LISTENERS là địa chỉ Kafka báo cho client để kết nối lại.
       KAFKA_LISTENERS: HOST://:9094,INTERNAL://:9092,CONTROLLER://:9093
       KAFKA_ADVERTISED_LISTENERS: HOST://localhost:${KAFKA_PORT:-9094},INTERNAL://kafka:9092
+      # PLAINTEXT = không mã hóa, không mật khẩu; chỉ hợp với máy cá nhân
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      # Các broker nói chuyện với nhau qua đường INTERNAL
       KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      # Thư mục lưu message, trùng với volume bên dưới
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       # Chỉ có một broker nên các topic hệ thống không thể có 3 bản sao như mặc định.
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
     ports:
+      # Chỉ mở đường HOST ra máy bạn
       - "127.0.0.1:${KAFKA_PORT:-9094}:9094"
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
+      # Gọi thử broker, bỏ phần chữ in ra và chỉ quan tâm thành công hay không
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
       interval: 15s
       timeout: 15s
       retries: 10
       start_period: 60s
 
+  # ----- Kafka UI: xem topic, message, consumer trên web (bài 12) -----
   kafka-ui:
     image: kafbat/kafka-ui:v1.5.1
     profiles: [kafka]
     environment:
+      # Tên hiển thị trên giao diện
       KAFKA_CLUSTERS_0_NAME: order-hub
+      # Trong mạng compose, gọi service khác bằng tên của nó: kafka
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
     ports:
       - "127.0.0.1:${KAFKA_UI_PORT:-8086}:8080"
+    # Đợi healthcheck của Kafka đạt rồi mới bật
     depends_on:
       kafka:
         condition: service_healthy
     healthcheck:
+      # Gọi trang health và bỏ nội dung; mã trả về là lỗi thì healthcheck thất bại
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 60s
 
+  # ----- Prometheus: thu thập và lưu số liệu (bài 11) -----
   prometheus:
     image: prom/prometheus:v3.17.0
     profiles: [monitor]
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-9091}:9090"
     volumes:
+      # File cấu hình: lấy số liệu từ những đâu
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Số liệu đã thu thập
       - prometheus-data:/prometheus
+    # Cho container gọi ngược ra máy bạn bằng tên host.docker.internal
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
@@ -161,16 +229,20 @@ services:
       retries: 12
       start_period: 30s
 
+  # ----- Grafana: vẽ biểu đồ từ số liệu của Prometheus (bài 11) -----
   grafana:
     image: grafana/grafana:13.4.1
     profiles: [monitor]
+    # Tài khoản đăng nhập giao diện web
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_USERNAME:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
     volumes:
+      # Cấu hình nạp sẵn khi khởi động, hiện gồm nguồn dữ liệu Prometheus
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      # Dashboard và cài đặt bạn tạo trên giao diện
       - grafana-data:/var/lib/grafana
     depends_on:
       prometheus:
@@ -182,6 +254,8 @@ services:
       retries: 12
       start_period: 60s
 
+# Khai báo các volume dùng ở trên. Docker tự quản lý nơi lưu.
+# "docker compose down" giữ lại dữ liệu; "docker compose down -v" xóa hết.
 volumes:
   mysql-data:
   webgoat-home:
