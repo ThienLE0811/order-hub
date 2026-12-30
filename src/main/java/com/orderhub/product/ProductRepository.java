@@ -17,6 +17,10 @@ public class ProductRepository {
 
     private final AtomicLong idGenerator = new AtomicLong();
 
+    boolean existsBySku(String sku) {
+        return products.stream().anyMatch(product -> product.getSku().equals(sku));
+    }
+
     private List<Product> getAllProducts() {
         return products;
     }
@@ -40,6 +44,7 @@ public class ProductRepository {
     public Optional<Product> update(Long id, UpdateProductRequest product) {
         Optional<Product> oldProduct = products.stream().filter(pro -> pro.getId().equals(id)).findFirst();
         if (oldProduct.isPresent()) {
+            oldProduct.get().setName(product.name());
             oldProduct.get().setPrice(product.price());
             oldProduct.get().setQuantity(product.quantity());
             oldProduct.get().setDescription(product.description());

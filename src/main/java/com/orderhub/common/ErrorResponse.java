@@ -1,4 +1,12 @@
 package com.orderhub.common;
 
-public record ErrorResponse(String message) {
+import java.util.List;
+
+public record ErrorResponse(String message, List<FieldError> errors) {
+    public ErrorResponse(String message) {
+        this(message, List.of());
+    }
+
+    public record FieldError(String field, String message) {
+    }
 }
