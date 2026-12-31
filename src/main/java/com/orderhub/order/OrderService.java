@@ -8,6 +8,7 @@ import com.orderhub.product.ProductService;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -76,7 +77,9 @@ public class OrderService {
         }
 
         // 4. Hết vòng lặp mới lưu
-        return orderRepository.create(order, orderItems, totalPrice);
+        Order newOrder = order.toOrder(orderItems, totalPrice, Instant.now());
+//        return orderRepository.create(order, orderItems, totalPrice);
+        return orderRepository.save(newOrder);
     }
 
     public Order update(Long id, UpdateOrderRequest order) {
@@ -85,12 +88,15 @@ public class OrderService {
         if (current.getStatus() == OrderStatus.CANCELLED) {
             throw new OrderAlreadyCancelledException(id);
         }
-        return orderRepository.update(id, order).orElseThrow(() -> new OrderNotFoundException(id));
+        current.setRecipientName(order.recipientName());
+        current.setRecipientEmail(order.recipientEmail());
+//        return orderRepository.update(id, order).orElseThrow(() -> new OrderNotFoundException(id));
+        return orderRepository.save(current);
     }
 
     public void delete(Long id) {
-        if (!orderRepository.delete(id)) {
-            throw new OrderNotFoundException(id);
-        }
+        Order oldOrder = this.getDetails(id);
+        oldOrder.setStatus(OrderStatus.CANCELLED);
+        orderRepository.save(oldOrder);
     }
 }

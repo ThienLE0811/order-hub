@@ -33,7 +33,7 @@ public record CreateOrderRequest(
 //    @PositiveOrZero(message = "Mã sản phẩm phải lớn hơn bằng 0")
 //    Long productId
 ) {
-    public Order toOrder(long id, List<OrderItem> orderItems, BigDecimal totalPrice, Instant createdAt) {
-        return new Order(id, recipientEmail, recipientName, orderItems, totalPrice, OrderStatus.CREATED, createdAt);
+    public Order toOrder(List<OrderItem> orderItems, BigDecimal totalPrice, Instant createdAt) {
+        return new Order(null, recipientEmail, recipientName, orderItems, totalPrice, OrderStatus.CREATED, createdAt);
     }
 }

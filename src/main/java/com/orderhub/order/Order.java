@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.List;
 
 public class Order {
-    private final Long id;
+    private Long id;
     private String recipientEmail;
     private String recipientName;
     private final BigDecimal totalPrice;
@@ -49,6 +49,10 @@ public class Order {
 
     public List<OrderItem> getOrderItems() {
         return orderItems;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
     }
 
     public void setRecipientEmail(String recipientEmail) {
